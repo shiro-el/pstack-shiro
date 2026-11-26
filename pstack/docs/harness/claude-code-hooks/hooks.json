@@ -75,7 +75,7 @@
     ],
     "PreToolUse": [
       {
-        "matcher": "AskUserQuestion|CronCreate|Bash",
+        "matcher": "AskUserQuestion|CronCreate|Bash|(.*__)?pull_request_(create|update)$",
         "hooks": [
           {
             "type": "command",

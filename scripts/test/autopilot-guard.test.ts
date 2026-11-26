@@ -77,3 +77,16 @@ test("a session that never ran poteto-mode opens PRs freely", () => {
   kickoff("fix the typo in README");
   assert.ok(opens("gh pr create --fill"), "no poteto-mode, no gate");
 });
+
+const opensMcp = (tool_name: string, tool_input: Record<string, unknown>) =>
+  !fire("PreToolUse", { tool_name, tool_input }).includes('"deny"');
+
+test("a poteto-mode child cannot bypass the Opening a PR gate via T3 MCP pull_request_create or title/body update", () => {
+  kickoff("/plugin/skills/poteto-mode/worker.md\nImplement issue #1");
+  assert.ok(!opensMcp("mcp__t3-code__pull_request_create", { title: "feat: x", body: "why" }), "MCP PR create denied");
+  assert.ok(!opensMcp("mcp__t3-code__pull_request_update", { number: 1, body: "updated" }), "MCP PR body update denied");
+  assert.ok(opensMcp("mcp__t3-code__pull_request_update", { number: 1, draft: false }), "non-text MCP PR update allowed");
+  loadPrSkills();
+  assert.ok(opensMcp("mcp__t3-code__pull_request_create", { title: "feat: x", body: "why" }), "MCP PR create allowed once loaded");
+  assert.ok(opensMcp("mcp__t3-code__pull_request_update", { number: 1, body: "updated" }), "MCP PR body update allowed once loaded");
+});

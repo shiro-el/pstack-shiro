@@ -93,8 +93,9 @@ const problems = [];
 const users = new Map();
 for (const [skill, { usesCursorNames, wrap }] of classes) {
   if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
-  if (readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8").includes("read [the Claude Code adapter]")) {
-    problems.push(`skills/${skill}/SKILL.md carries the Claude Code adapter line; delete it, this script adds it to the Claude Code tree`);
+  const rawSkill = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8");
+  if (rawSkill.includes("read [the Claude Code adapter]") || rawSkill.includes("read [the harness adapter]")) {
+    problems.push(`skills/${skill}/SKILL.md carries the harness adapter line; delete it, this script adds it to the harness tree`);
   }
   for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
   // Cursor runs a skill by its folder name and Claude Code lists it by its frontmatter `name`, so the two must match. The Agent Skills spec limits both to SKILL_NAME.
@@ -139,8 +140,8 @@ function render() {
   ];
   const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
   const line =
-    `In Claude Code, read [the Claude Code adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
-    "It maps the Cursor names in pstack skills to Claude Code.";
+    `Outside Cursor (Claude Code, Codex, Antigravity, or T3 Code), read [the harness adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
+    "It maps the Cursor names in pstack skills to your harness.";
   for (const [skill, { wrap }] of classes) {
     const path = `skills/${skill}/SKILL.md`;
     const text = files.get(path).bytes.toString("utf8");

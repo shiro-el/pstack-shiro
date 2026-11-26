@@ -26,6 +26,14 @@ const PR_SKILLS = {
   unslop: "Read `<pstack>/skills/unslop/SKILL.md`",
 };
 const OPENS_PR = /(?:^|[;&|(\n]|\$\()\s*(?:\w+=\S*\s+)*(?:gh|origin)\s+pr\s+(?:create\b|edit\b[^;&|\n]*\s(?:--body|--body-file|--title|-[bFt])\b)/;
+const PR_MCP_CREATE = /(?:^|__)pull_request_create$/;
+const PR_MCP_UPDATE = /(?:^|__)pull_request_update$/;
+const opensPrTool = (name, toolInput) => {
+  if (name === "Bash") return OPENS_PR.test(String(toolInput?.command ?? ""));
+  if (PR_MCP_CREATE.test(name)) return true;
+  if (PR_MCP_UPDATE.test(name)) return toolInput?.title !== undefined || toolInput?.body !== undefined;
+  return false;
+};
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 // Must match the number of SessionStart entries in hooks.json.
 const SLOTS = 6;
@@ -93,8 +101,9 @@ const handlers = {
   },
   PreToolUse() {
     const state = load();
-    if (input.tool_name === "Bash") {
-      if (!state.poteto || !OPENS_PR.test(String(input.tool_input?.command ?? ""))) return;
+    const toolName = String(input.tool_name ?? "");
+    if (opensPrTool(toolName, input.tool_input)) {
+      if (!state.poteto) return;
       const missing = Object.keys(PR_SKILLS).filter((name) => !(state.loaded ?? []).includes(name));
       if (missing.length === 0) return;
       deny(
