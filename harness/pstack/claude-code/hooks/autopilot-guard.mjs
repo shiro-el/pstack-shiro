@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -9,7 +10,7 @@ const PLUGIN = process.env.CLAUDE_PLUGIN_ROOT ?? join(HERE, "..");
 const STATE = join(process.env.CLAUDE_PLUGIN_DATA ?? join(homedir(), ".claude", "state", "pstack"), "autopilot");
 const COMMAND = /^(pstack:)?poteto-mode$/;
 const WORKER_KICKOFF = /^\s*(?:Read\s+)?[`"']?(?:\/|~\/)\S*skills\/poteto-mode\/worker\.md[`"']?(?:[\s.,:]|$)/i;
-const BASH_READER = /\b(?:cat|head|tail|sed|less|more|nl|awk)\b/;
+const BASH_READER = /(?:^|[;&|(\n])\s*(?:cat|head|tail|sed|less|more|nl|awk)\b/;
 const AUTOPILOT_PLAYBOOK = /(?:^|[/\\"'\s])playbooks\/autopilot-(?:full|stack)\.md(?=$|["'\s;)|&])/;
 const PR_SKILLS = {
   deslop: "Read `<pstack>/skills/deslop/SKILL.md`",
@@ -23,7 +24,7 @@ const PR_MCP_CREATE = /(?:^|__)pull_request_create$/;
 const PR_MCP_UPDATE = /(?:^|__)pull_request_update$/;
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const SLOTS = loadSessionStartSlots();
-const PART = 9000;
+const MAX_CONTEXT_PART = 9000;
 const PLAYBOOKS = [
   "skills/poteto-mode/SKILL.md",
   "skills/poteto-mode/playbooks/autopilot-full.md",
@@ -49,6 +50,10 @@ function isWorkerKickoff(prompt) {
   return lines.some((line) => WORKER_KICKOFF.test(line));
 }
 
+function stripQuoted(line) {
+  return line.replace(/"(?:\\.|[^"\\])*"|'[^']*'/g, '""');
+}
+
 function stripShellLiterals(command) {
   const lines = String(command ?? "").split("\n");
   const kept = [];
@@ -58,15 +63,17 @@ function stripShellLiterals(command) {
       if (line.replace(/^\t+/, "") === heredocDelim) heredocDelim = null;
       continue;
     }
-    kept.push(line);
-    const match = line.match(/<<-?\s*(['"]?)([A-Za-z_][A-Za-z0-9_]*)\1/);
-    if (match) heredocDelim = match[2];
+    const cleanLine = stripQuoted(line);
+    kept.push(cleanLine);
+    const match = cleanLine.match(/(?<!<)<<-?(?!<)\s*([A-Za-z_][A-Za-z0-9_]*)/);
+    if (match) {
+      heredocDelim = match[1];
+    } else {
+      const quotedDelim = line.match(/(?<!<)<<-?(?!<)\s*(['"])([A-Za-z_][A-Za-z0-9_]*)\1/);
+      if (quotedDelim) heredocDelim = quotedDelim[2];
+    }
   }
-  return kept
-    .join("\n")
-    .replace(/\\\r?\n/g, " ")
-    .replace(/'[^']*'/g, "''")
-    .replace(/"(?:\\.|[^"\\])*"/g, '""');
+  return kept.join("\n").replace(/\\\r?\n/g, " ");
 }
 
 function opensPrTool(name, toolInput) {
@@ -86,27 +93,52 @@ function readTargetText(toolName, toolInput) {
 }
 
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
-const path = join(STATE, `${String(input.session_id ?? "unknown").replace(/[^\w-]/g, "_")}.json`);
-const load = () => {
+const sessionId = String(input.session_id ?? "unknown").replace(/[^\w-]/g, "_");
+const sessionDir = join(STATE, sessionId);
+const legacyPath = join(STATE, `${sessionId}.json`);
+const cronFlag = (cron) => `cron-${createHash("sha256").update(cron).digest("hex").slice(0, 16)}`;
+
+function pruneStale() {
   try {
-    return existsSync(path) ? JSON.parse(readFileSync(path, "utf8")) : {};
-  } catch {
-    return {};
+    for (const name of readdirSync(STATE)) {
+      const entry = join(STATE, name);
+      if (entry === sessionDir) continue;
+      try {
+        if (Date.now() - statSync(entry).mtimeMs > WEEK) rmSync(entry, { recursive: true, force: true });
+      } catch {}
+    }
+  } catch {}
+}
+
+function mark(flag) {
+  mkdirSync(sessionDir, { recursive: true });
+  writeFileSync(join(sessionDir, flag), "");
+  pruneStale();
+}
+
+function load() {
+  let legacy = {};
+  try {
+    if (existsSync(legacyPath)) legacy = JSON.parse(readFileSync(legacyPath, "utf8"));
+  } catch {}
+  const loaded = new Set(legacy.loaded ?? []);
+  const cronNudged = new Set(legacy.cronNudged ?? []);
+  let poteto = Boolean(legacy.poteto);
+  let autopilot = Boolean(legacy.autopilot);
+  if (existsSync(sessionDir)) {
+    if (existsSync(join(sessionDir, "poteto"))) poteto = true;
+    if (existsSync(join(sessionDir, "autopilot"))) autopilot = true;
+    for (const name of Object.keys(PR_SKILLS)) {
+      if (existsSync(join(sessionDir, `loaded-${name}`))) loaded.add(name);
+    }
   }
-};
-// Kept past SessionEnd because Claude Code also fires SessionEnd on /resume.
-const save = (state) => {
-  mkdirSync(STATE, { recursive: true });
-  for (const name of readdirSync(STATE)) {
-    const old = join(STATE, name);
-    try {
-      if (Date.now() - statSync(old).mtimeMs > WEEK) rmSync(old, { force: true });
-    } catch {}
-  }
-  const tmp = `${path}.${process.pid}.${Date.now()}.tmp`;
-  writeFileSync(tmp, JSON.stringify(state));
-  renameSync(tmp, path);
-};
+  return { poteto, autopilot, loaded: [...loaded], cronNudged };
+}
+
+function hasCronNudge(state, cron) {
+  return state.cronNudged.has(cron) || existsSync(join(sessionDir, cronFlag(cron)));
+}
+
 const reply = (output) => process.stdout.write(JSON.stringify(output));
 const deny = (reason) =>
   reply({ hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: reason } });
@@ -114,41 +146,37 @@ const deny = (reason) =>
 const handlers = {
   UserPromptExpansion() {
     if (!COMMAND.test(String(input.command_name ?? ""))) return;
-    save({ ...load(), poteto: true });
+    mark("poteto");
   },
   UserPromptSubmit() {
     if (!isWorkerKickoff(input.prompt)) return;
-    const state = load();
-    if (!state.poteto) save({ ...state, poteto: true });
+    mark("poteto");
   },
   PostToolUse() {
     const state = load();
     if (!state.poteto) return;
-    const loaded = new Set(state.loaded ?? []);
     const readText = readTargetText(input.tool_name, input.tool_input);
     for (const name of Object.keys(PR_SKILLS)) {
       const skill = input.tool_name === "Skill" && new RegExp(`(^|:)${name}$`).test(String(input.tool_input?.skill ?? ""));
       const skillPath = new RegExp(`(?:^|[/\\\\"'\\s])skills/${name}/SKILL\\.md(?=$|["'\\s;)|&])`);
-      if (skill || (readText && skillPath.test(readText))) loaded.add(name);
+      if (skill || (readText && skillPath.test(readText))) mark(`loaded-${name}`);
     }
-    const autopilot = state.autopilot || (Boolean(readText) && AUTOPILOT_PLAYBOOK.test(readText));
-    if (loaded.size !== (state.loaded ?? []).length || autopilot !== Boolean(state.autopilot))
-      save({ ...state, loaded: [...loaded], ...(autopilot ? { autopilot: true } : {}) });
+    if (readText && AUTOPILOT_PLAYBOOK.test(readText)) mark("autopilot");
   },
-  // Claude Code files away any additionalContext over 10,000 characters, measuring each hook's output on its own,
-  // so hooks.json runs one SessionStart hook per part and each emits the part named by its argument.
+  // Claude Code truncates any single hook's additionalContext past 10,000 characters.
   SessionStart() {
     if (!load().autopilot) return;
-    const parts = PLAYBOOKS.map((file) => join(PLUGIN, file)).filter(existsSync).flatMap((file) => {
-      const pieces = split(readFileSync(file, "utf8"), PART);
-      return pieces.map((piece, index) => `<file path="${file}" part="${index + 1} of ${pieces.length}">\n${piece}\n</file>`);
-    });
     const index = Number(process.argv[2] ?? 0);
-    const lead =
-      `This session is running a pstack Autopilot program that the user started with /pstack:poteto-mode. The conversation was just compacted, ` +
-      `so the summary omits the playbooks. Their current text arrives in ${parts.length} parts, one per SessionStart hook, and governs the rest of the run.`;
-    const overflow = index === SLOTS - 1 && parts.length > SLOTS ? `\n\nParts ${SLOTS + 1} to ${parts.length} did not fit. Read them from the files named above before acting.` : "";
+    if (!Number.isInteger(index) || index < 0) return;
+    const parts = PLAYBOOKS.map((file) => join(PLUGIN, file)).filter(existsSync).flatMap((file) => {
+      const pieces = split(readFileSync(file, "utf8"), MAX_CONTEXT_PART);
+      return pieces.map((piece, pieceIndex) => `<file path="${file}" part="${pieceIndex + 1} of ${pieces.length}">\n${piece}\n</file>`);
+    });
     if (index >= parts.length) return;
+    const lead =
+      `This session is running a pstack Autopilot program that the user started with /pstack:poteto-mode. The session was compacted or resumed, ` +
+      `so the playbooks arrive in ${parts.length} parts, one per SessionStart hook, and govern the rest of the run.`;
+    const overflow = index === SLOTS - 1 && parts.length > SLOTS ? `\n\nParts ${SLOTS + 1} to ${parts.length} did not fit. Read them from the files named above before acting.` : "";
     reply({ hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: `${index === 0 ? `${lead}\n\n` : ""}${parts[index]}${overflow}` } });
   },
   PreToolUse() {
@@ -156,7 +184,7 @@ const handlers = {
     const toolName = String(input.tool_name ?? "");
     if (opensPrTool(toolName, input.tool_input)) {
       if (!state.poteto) return;
-      const missing = Object.keys(PR_SKILLS).filter((name) => !(state.loaded ?? []).includes(name));
+      const missing = Object.keys(PR_SKILLS).filter((name) => !state.loaded.includes(name));
       if (missing.length === 0) return;
       deny(
         `This session runs poteto-mode, and Opening a PR (<pstack>/skills/poteto-mode/playbooks/opening-a-pr.md) runs ${missing.join(", ")} ` +
@@ -184,9 +212,8 @@ const handlers = {
         );
         return;
       }
-      const nudged = state.cronNudged ?? [];
-      if (nudged.includes(cron)) return;
-      save({ ...state, cronNudged: [...nudged, cron] });
+      if (hasCronNudge(state, cron)) return;
+      mark(cronFlag(cron));
       deny(
         `Before polling every ${gap} minutes, check whether a Monitor or a background Bash wait can watch the event itself, ` +
           "so you wake when it happens instead of on a clock (Autopilot-full step 6). If the work truly needs a clock, call CronCreate again with the same cron.",

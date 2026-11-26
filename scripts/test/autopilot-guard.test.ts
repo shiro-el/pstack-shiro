@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -126,4 +126,39 @@ test("malformed cron expressions such as */0 or reversed ranges return cleanly w
   const reversed = fire("PreToolUse", { tool_name: "CronCreate", tool_input: { cron: "5-1 * * * *" } });
   assert.equal(zeroStep, "", "*/0 does not hang or deny with bogus gap");
   assert.equal(reversed, "", "reversed range does not deny with bogus 11520m gap");
+});
+
+test("four concurrent PostToolUse skill reads never lose state", async () => {
+  const skills = ["deslop", "no-comments", "technical-writing", "unslop"];
+  for (let round = 0; round < 10; round++) {
+    const sid = `parallel-${round}`;
+    fire("UserPromptExpansion", { session_id: sid, command_name: "pstack:poteto-mode" });
+    await Promise.all(
+      skills.map(
+        (name) =>
+          new Promise<void>((resolve, reject) => {
+            const child = spawn("node", [hook], { env: { ...process.env, CLAUDE_PLUGIN_DATA: dir } });
+            child.on("error", reject);
+            child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`exit ${code}`))));
+            child.stdin.end(
+              JSON.stringify({
+                session_id: sid,
+                hook_event_name: "PostToolUse",
+                tool_name: "Read",
+                tool_input: { file_path: `/plugin/skills/${name}/SKILL.md` },
+              }),
+            );
+          }),
+      ),
+    );
+    const out = fire("PreToolUse", { session_id: sid, tool_name: "Bash", tool_input: { command: "gh pr create --fill" } });
+    assert.equal(out, "", `round ${round}: all 4 concurrent reads recorded`);
+  }
+});
+
+test("apostrophes inside double quotes and here-strings do not hide a subsequent gh pr create", () => {
+  invoke("issue #3");
+  assert.ok(!opens('git commit -m "don\'t" && gh pr create --title x --body "it\'s"'), "apostrophe in double quotes does not swallow gh pr create");
+  assert.ok(!opens("cat <<<foo\ngh pr create --fill"), "here-string <<< does not swallow following lines");
+  assert.ok(!opens('echo "a <<EOF"\ngh pr create --fill'), "quoted << does not start a heredoc");
 });
