@@ -101,7 +101,7 @@ Read the leaf skill in full for any principle you apply. Each entry names when i
 
 ## Subagents
 
-In each kickoff, put the absolute path to [worker.md](worker.md) on the first line (after any required first-line marker) and include the absolute path to this `SKILL.md`. A child that delegates passes the same paths. If the target cannot read those paths, inline `worker.md` in the kickoff. Keep the role, task, and acceptance criteria in the brief.
+In each kickoff, make the first line `Read <absolute path to worker.md> before anything else.` (pointing to [worker.md](worker.md), after any required first-line marker) and include the absolute path to this `SKILL.md`. A child that delegates passes the same lines. If the target cannot read those paths, inline `worker.md` in the kickoff. Keep the role, task, and acceptance criteria in the brief.
 
 **Playbook ownership and role prompts.** The chat that receives `/poteto-mode` owns the playbook, the todo list, and top-level orchestration. Never spawn a subagent to run the playbook itself. For code-writing delegates and ad-hoc helpers inside a playbook step, point the child at `worker.md` and `SKILL.md` (or `../../agents/poteto-agent.md` / Claude `pstack:poteto-agent` when using native `Agent`). Routed workflow skills (`interrogate`, `reflect`, `swarm`) define their own reviewer/worker prompts for diverse-model runs; respect what the skill prescribes.
 

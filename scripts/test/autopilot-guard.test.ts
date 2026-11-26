@@ -82,11 +82,48 @@ const opensMcp = (tool_name: string, tool_input: Record<string, unknown>) =>
   !fire("PreToolUse", { tool_name, tool_input }).includes('"deny"');
 
 test("a poteto-mode child cannot bypass the Opening a PR gate via T3 MCP pull_request_create or title/body update", () => {
-  kickoff("/plugin/skills/poteto-mode/worker.md\nImplement issue #1");
+  kickoff("Read /plugin/skills/poteto-mode/worker.md before anything else.\nImplement issue #1");
   assert.ok(!opensMcp("mcp__t3-code__pull_request_create", { title: "feat: x", body: "why" }), "MCP PR create denied");
   assert.ok(!opensMcp("mcp__t3-code__pull_request_update", { number: 1, body: "updated" }), "MCP PR body update denied");
   assert.ok(opensMcp("mcp__t3-code__pull_request_update", { number: 1, draft: false }), "non-text MCP PR update allowed");
   loadPrSkills();
   assert.ok(opensMcp("mcp__t3-code__pull_request_create", { title: "feat: x", body: "why" }), "MCP PR create allowed once loaded");
   assert.ok(opensMcp("mcp__t3-code__pull_request_update", { number: 1, body: "updated" }), "MCP PR body update allowed once loaded");
+});
+
+test("casual mention of worker.md or ls/git log of playbooks does not falsely activate poteto-mode or Autopilot", () => {
+  kickoff("What does pstack/skills/poteto-mode/worker.md do?");
+  assert.ok(opens("gh pr create --fill"), "casual mention does not activate poteto-mode");
+
+  invoke("review the hook");
+  tool("Bash", { command: "ls playbooks/autopilot-full.md" });
+  tool("Bash", { command: "git log -n 1 -- pstack/skills/poteto-mode/playbooks/autopilot-stack.md" });
+  assert.ok(asks(), "ls and git log do not lock the session into Autopilot");
+});
+
+test("PR gate catches multiline, wrapped, and -R CLI calls without false-positiving on quotes or heredocs", () => {
+  kickoff("[T3 Code: delegated]\n\nAct as the implementation sub-agent.\n\nRead /plugin/skills/poteto-mode/worker.md before anything else.");
+  assert.ok(!opens("gh -R o/r pr create --fill"), "-R flag caught");
+  assert.ok(!opens("env GH_TOKEN=x /usr/bin/gh pr create"), "env + full path caught");
+  assert.ok(!opens('gh pr edit 12 --add-label "a&b" --body "why"'), "quoted & before --body caught");
+  assert.ok(!opens('gh pr edit 12 \\\n  --title "fix"'), "multiline continuation caught");
+  assert.ok(!opens("gh pr edit 12 -bfoo"), "attached short flag caught");
+  assert.ok(opens("echo 'example; gh pr create'"), "quoted literal not blocked");
+  assert.ok(opens("cat <<'EOF' > /tmp/note.md\ngh pr create --fill\nEOF"), "heredoc body not blocked");
+});
+
+test("SKILL.md load detection rejects .bak suffixes and non-reading echo commands", () => {
+  invoke("issue #2");
+  tool("Read", { file_path: "/plugin/skills/deslop/SKILL.md.bak" });
+  tool("Bash", { command: "echo /plugin/skills/unslop/SKILL.md" });
+  assert.ok(!opens("gh pr create --fill"), "fake reads do not satisfy PR skill gate");
+});
+
+test("malformed cron expressions such as */0 or reversed ranges return cleanly without hanging", () => {
+  invoke("autopilot");
+  tool("Read", { file_path: playbook("autopilot-full") });
+  const zeroStep = fire("PreToolUse", { tool_name: "CronCreate", tool_input: { cron: "*/0 * * * *" } });
+  const reversed = fire("PreToolUse", { tool_name: "CronCreate", tool_input: { cron: "5-1 * * * *" } });
+  assert.equal(zeroStep, "", "*/0 does not hang or deny with bogus gap");
+  assert.equal(reversed, "", "reversed range does not deny with bogus 11520m gap");
 });

@@ -16,7 +16,7 @@ Upstream pstack skills use Cursor tool and field names, but this environment run
 
 ## Subagent fields
 
-Every `delegate_task` child starts with only `task` (no parent history and no `subagent_type`). Always put the absolute path to `<pstack>/skills/poteto-mode/worker.md` on the first line of `task`, and instruct the child to read `<pstack>/skills/poteto-mode/SKILL.md` (or `<pstack>/agents/<agent>.md` for specialized roles) before starting work.
+Every `delegate_task` child starts with only `task` (no parent history and no `subagent_type`). Always make the first line of `task` `Read <pstack>/skills/poteto-mode/worker.md before anything else.`, and include the absolute path to `<pstack>/skills/poteto-mode/SKILL.md` (or `<pstack>/agents/<agent>.md` for specialized roles) so the child loads the full workflow before touching target files.
 
 | Upstream field | T3 Code `delegate_task` (primary) | Synchronous same-provider native (`Agent` / `spawn_agent`) |
 | --- | --- | --- |
