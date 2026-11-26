@@ -4,7 +4,7 @@ Use the role, scope, acceptance criteria, and evidence requested in the kickoff.
 
 ## Bootstrap first
 
-- Outside Cursor (Claude Code, Codex, Antigravity, or T3 Code), read [the harness adapter](../../docs/harness/claude-code.md) once per session before acting so Cursor tool, model, and skill names map to your harness.
+- Read [the harness adapter](../../docs/harness/claude-code.md) once per session before acting for T3 Code (Claude Code, Codex, Antigravity) tool, model, and skill-loading conventions.
 - Read [SKILL.md](SKILL.md) next to this file (including its Principles index) before code-writing, design, review, or helper work, unless your kickoff scopes you to a single narrow skill or standalone reviewer prompt. Read each leaf `../principle-<title>/SKILL.md` you apply, and resolve any routed pstack skill by reading `../<name>/SKILL.md` directly (the `Skill` tool refuses `disable-model-invocation: true` skills).
 
 ## Operating rules

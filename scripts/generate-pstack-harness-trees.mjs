@@ -28,7 +28,7 @@ After editing those sources, run \`${COMMAND}\` from the repository root and com
 `;
 
 const TERMS = [
-  { key: "`Task`", re: /`Task`|\bTask (tool|subagent|call)/ },
+  { key: "`delegate_task`", re: /\bdelegate_task\b|`Task`|\bTask (tool|subagent|call)/ },
   { key: "`AskQuestion`", re: /AskQuestion/ },
   { key: "todolist", re: /\btodo ?list\b/i },
   { key: "generalPurpose", re: /generalPurpose/ },
@@ -44,7 +44,7 @@ const TERMS = [
   { key: "grok-", re: /\bgrok-\d/ },
   { key: "gpt-", re: /\bgpt-\d/ },
   { key: "inherit-parent", re: /inherit-parent/ },
-  { key: "pstack-models.mdc", re: /pstack-models\.mdc/ },
+  { key: "pstack-models.md", re: /pstack-models\.mdc?/ },
   { key: ".cursor/skills/", re: /\.cursor\/skills/ },
   { key: "~/.cursor/plugins/", re: /\.cursor\/plugins|\.cursor-plugin/ },
   { key: ".cursor/rules/", re: /\.cursor\/rules|always-applied rule/ },
@@ -94,7 +94,7 @@ const users = new Map();
 for (const [skill, { usesCursorNames, wrap }] of classes) {
   if (usesCursorNames.size > 0 && !wrap) problems.push(`skills/${skill}/SKILL.md uses Cursor names but has no H1`);
   const rawSkill = readFileSync(join(SKILLS, skill, "SKILL.md"), "utf8");
-  if (rawSkill.includes("read [the Claude Code adapter]") || rawSkill.includes("read [the harness adapter]")) {
+  if (/read \[the (Claude Code|harness) adapter\]/i.test(rawSkill)) {
     problems.push(`skills/${skill}/SKILL.md carries the harness adapter line; delete it, this script adds it to the harness tree`);
   }
   for (const key of usesCursorNames) users.set(key, [...(users.get(key) ?? []), skill]);
@@ -140,8 +140,8 @@ function render() {
   ];
   const files = new Map(copies.map((path) => [relative(PSTACK, path), file(path)]));
   const line =
-    `Outside Cursor (Claude Code, Codex, Antigravity, or T3 Code), read [the harness adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
-    "It maps the Cursor names in pstack skills to your harness.";
+    `Read [the harness adapter](../../${ADAPTER}) once per session before you follow this skill. ` +
+    "It defines T3 Code (Claude Code, Codex, Antigravity) tool, model, and skill conventions.";
   for (const [skill, { wrap }] of classes) {
     const path = `skills/${skill}/SKILL.md`;
     const text = files.get(path).bytes.toString("utf8");

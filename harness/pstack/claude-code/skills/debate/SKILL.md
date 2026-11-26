@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 # Debate
 
-Outside Cursor (Claude Code, Codex, Antigravity, or T3 Code), read [the harness adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It maps the Cursor names in pstack skills to your harness.
+Read [the harness adapter](../../docs/harness/claude-code.md) once per session before you follow this skill. It defines T3 Code (Claude Code, Codex, Antigravity) tool, model, and skill conventions.
 
 A debate settles a decision by making positions collide. Each debater defends an assigned stance, reads its opponents' latest positions every round, and answers them with evidence. A judge from another family rules on the transcript. Where `/arena` merges parallel attempts at one artifact, a debate keeps the disagreement and reports which arguments survived it.
 
@@ -20,7 +20,7 @@ Open a todolist with one entry per phase (Frame, Opening, Rounds, Judge, Synthes
    - A decidable motion gets `pro` and `con`, plus a `devil's advocate` that attacks whichever side leads after each round when there are three or more debaters.
    - An open question gets one **lens** per debater, such as minimal change, maximal safety, reuse what exists, and attack the premise. Pick lenses that pull in different directions for this motion.
    - Cross the families over the stances, so no stance is held only by one family.
-4. Pick the debaters from the `debate panel` line in `~/.cursor/rules/pstack-models.mdc`. If the rule or that line is missing, read `arena runners` the same way arena Phase A step 3 does, including its family and fallback rules. One debater runs per stance; add seats on the panel's models until every stance has one.
+4. Pick the debaters from the `debate panel` line in `~/.claude/rules/pstack-models.md`. If the rule or that line is missing, read `arena runners` the same way arena Phase A step 3 does, including its family and fallback rules. One debater runs per stance; add seats on the panel's models until every stance has one.
 5. Choose the **evidence bar**. A motion about code defaults to run proof: a debater backs a factual claim with a command, a prototype, or a file and line in the real tree, and a claim it did not back counts as opinion. A motion about product or wording may accept cited sources instead. Write the bar into the brief.
 6. Set the rounds (default 2, at most 4) and a word limit per position (default 600).
 7. Write the shared grounding (the motion, the facts every side needs, the evidence bar, the limits) to `/tmp/debate-<slug>/GROUNDING.md`. Include exactly one machine-readable line `word_limit: <chosen limit> (fenced code blocks excluded)`, using the limit selected in step 6, never a second default. This applies to `opening.md` and `round-<n>.md`; `changes.md` has no limit. Count whitespace-separated words outside Markdown fenced blocks (backticks or tildes, including the fence lines); all other text, including headings and the final Status line, counts. Put pasted command output in fenced blocks and keep it to relevant lines. Every brief points at GROUNDING.md as the live limit source. Give each debater its own directory `/tmp/debate-<slug>/<stance>/`, and its own worktree when its evidence needs code changes, per the **separate-before-serializing-shared-state** principle skill.
@@ -29,7 +29,7 @@ More than three debaters, or several motions at once, go to one coordinator that
 
 ## Opening
 
-Spawn every debater in one message with `run_in_background: true`. Each brief names the grounding file, the debater's stance, its directory, and these rules:
+Spawn every debater in one turn via `delegate_task` (`mode: "async"`). Each brief names the grounding file, the debater's stance, its directory, and these rules:
 
 > Defend your assigned stance as strongly as the evidence allows. Write `opening.md` in your directory: your position, the three strongest arguments for it with their evidence, and the strongest objection you expect and your answer to it. Stay within the word limit. In later rounds you will receive your opponents' latest files. You may concede a point only when an opponent's evidence beats yours; log every concession in `changes.md` with the evidence that forced it.
 
