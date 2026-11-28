@@ -8,4 +8,4 @@ disable-model-invocation: true
 
 If the lesson needs judgment and cannot be encoded, make the instruction more prominent and add an example of the failure mode.
 
-**Corollary:** If the fix is structural, only use the structural fix. The instruction is the symptom.
+**Corollary:** If the fix is structural, only use the structural fix. The instruction is the symptom. If the check covers a narrower scope than the prose rule, do not shrink the prose rule to match the check; file the uncovered gap as an open ticket.

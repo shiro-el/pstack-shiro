@@ -162,3 +162,49 @@ test("apostrophes inside double quotes and here-strings do not hide a subsequent
   assert.ok(!opens("cat <<<foo\ngh pr create --fill"), "here-string <<< does not swallow following lines");
   assert.ok(!opens('echo "a <<EOF"\ngh pr create --fill'), "quoted << does not start a heredoc");
 });
+
+test("Bash PR skill reads via cd .../skills, brace expansion, and for-loops satisfy the gate without allowing fake reads", () => {
+  // 1. Relative paths after `cd .../skills`
+  fire("UserPromptExpansion", { session_id: "rel-cd", command_name: "pstack:poteto-mode" });
+  fire("PostToolUse", {
+    session_id: "rel-cd",
+    tool_name: "Bash",
+    tool_input: { command: "cd /plugin/view/skills && sed -n 1,200p deslop/SKILL.md; cat no-comments/SKILL.md technical-writing/SKILL.md unslop/SKILL.md" },
+  });
+  assert.equal(fire("PreToolUse", { session_id: "rel-cd", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }), "");
+
+  // 2. Brace expansion
+  fire("UserPromptExpansion", { session_id: "brace", command_name: "pstack:poteto-mode" });
+  fire("PostToolUse", {
+    session_id: "brace",
+    tool_name: "Bash",
+    tool_input: { command: "cat /plugin/view/skills/{deslop,no-comments,technical-writing,unslop}/SKILL.md" },
+  });
+  assert.equal(fire("PreToolUse", { session_id: "brace", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }), "");
+
+  // 3. Shell variable + for-loop
+  fire("UserPromptExpansion", { session_id: "for-loop", command_name: "pstack:poteto-mode" });
+  fire("PostToolUse", {
+    session_id: "for-loop",
+    tool_name: "Bash",
+    tool_input: { command: 'S=/plugin/view/skills; for f in deslop no-comments technical-writing unslop; do cat "$S/$f/SKILL.md"; done' },
+  });
+  assert.equal(fire("PreToolUse", { session_id: "for-loop", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }), "");
+
+  // 4. Negative: `cd /tmp` or `echo` in a loop must still deny
+  fire("UserPromptExpansion", { session_id: "neg-loop", command_name: "pstack:poteto-mode" });
+  fire("PostToolUse", {
+    session_id: "neg-loop",
+    tool_name: "Bash",
+    tool_input: { command: 'cd /tmp && cat deslop/SKILL.md no-comments/SKILL.md technical-writing/SKILL.md unslop/SKILL.md' },
+  });
+  fire("PostToolUse", {
+    session_id: "neg-loop",
+    tool_name: "Bash",
+    tool_input: { command: 'S=/plugin/view/skills; for f in deslop no-comments technical-writing unslop; do echo "$S/$f/SKILL.md"; done' },
+  });
+  assert.ok(
+    fire("PreToolUse", { session_id: "neg-loop", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }).includes('"deny"'),
+    "non-skills cd and echo loop do not satisfy PR skill gate",
+  );
+});

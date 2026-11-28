@@ -1,6 +1,6 @@
 ---
 name: research
-description: Research a question outside the repo against primary sources, in a background agent, into a cited Markdown file. Use when the user says research, 조사, or 동향 파악, or wants docs, API facts, or the state of practice gathered.
+description: Research a question outside the repo against primary sources, in a background agent, into a cited Markdown file. Use when the user says research, 조사, 동향 파악, 살펴보, or asks about a person's philosophy/viewpoint (~의 철학/관점), an external tool, docs, API facts, or the state of practice.
 ---
 
 # Research

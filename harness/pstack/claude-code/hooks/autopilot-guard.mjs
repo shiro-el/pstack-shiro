@@ -10,7 +10,8 @@ const PLUGIN = process.env.CLAUDE_PLUGIN_ROOT ?? join(HERE, "..");
 const STATE = join(process.env.CLAUDE_PLUGIN_DATA ?? join(homedir(), ".claude", "state", "pstack"), "autopilot");
 const COMMAND = /^(pstack:)?poteto-mode$/;
 const WORKER_KICKOFF = /^\s*(?:Read\s+)?[`"']?(?:\/|~\/)\S*skills\/poteto-mode\/worker\.md[`"']?(?:[\s.,:]|$)/i;
-const BASH_READER = /(?:^|[;&|(\n])\s*(?:cat|head|tail|sed|less|more|nl|awk)\b/;
+const BASH_READER = /(?:(?:^|[;&|(\n])|\b(?:do|then|else)\b)\s*(?:cat|head|tail|sed|less|more|nl|awk)\b/;
+const CD_SKILLS_DIR = /(?:^|[;&|(\n])\s*cd\s+(?:--\s+)?[^\n;&|]*[/\\]skills(?:\/?(?:["'\s;&|)]|$))/;
 const AUTOPILOT_PLAYBOOK = /(?:^|[/\\"'\s])playbooks\/autopilot-(?:full|stack)\.md(?=$|["'\s;)|&])/;
 const PR_SKILLS = {
   deslop: "Read `<pstack>/skills/deslop/SKILL.md`",
@@ -83,13 +84,53 @@ function opensPrTool(name, toolInput) {
   return false;
 }
 
+function expandBraces(text) {
+  return text.replace(/([^\s"'();|&]*)\{([A-Za-z0-9_.,/-]+)\}([^\s"'();|&]*)/g, (full, pre, body, post) => {
+    const parts = body.split(",").filter(Boolean);
+    if (parts.length < 2) return full;
+    return parts.map((part) => `${pre}${part}${post}`).join(" ");
+  });
+}
+
+function loopReadSkillNames(cmd) {
+  const found = new Set();
+  if (!/(?:^|[/\\"'\s=])skills(?:[/\\"'\s;)|&]|$)/.test(cmd)) return found;
+  const loopRe = /\bfor\s+([A-Za-z_][A-Za-z0-9_]*)\s+in\s+([^;\n]+)[;\n]/g;
+  for (const match of cmd.matchAll(loopRe)) {
+    const [, varName, rawList] = match;
+    const usesSkillMd = new RegExp(`\\$(?:${varName}|\\{${varName}\\})/SKILL\\.md(?=$|["'\\s;)|&])`);
+    if (!usesSkillMd.test(cmd)) continue;
+    for (const token of rawList.replace(/["']/g, " ").split(/\s+/)) {
+      if (Object.hasOwn(PR_SKILLS, token)) found.add(token);
+    }
+  }
+  return found;
+}
+
 function readTargetText(toolName, toolInput) {
   if (toolName === "Read") return String(toolInput?.file_path ?? "");
   if (toolName === "Bash") {
     const cmd = String(toolInput?.command ?? "");
-    return BASH_READER.test(cmd) ? cmd : "";
+    return BASH_READER.test(cmd) ? expandBraces(cmd) : "";
   }
   return "";
+}
+
+function matchedPrSkills(toolName, toolInput, readText) {
+  const names = new Set();
+  const inSkillsDir = toolName === "Bash" && readText !== "" && CD_SKILLS_DIR.test(readText);
+  for (const name of Object.keys(PR_SKILLS)) {
+    const skill = toolName === "Skill" && new RegExp(`(^|:)${name}$`).test(String(toolInput?.skill ?? ""));
+    const skillPath = new RegExp(`(?:^|[/\\\\"'\\s])skills/${name}/SKILL\\.md(?=$|["'\\s;)|&])`);
+    const relSkillPath = new RegExp(`(?:^|["'\\s/\\\\])${name}/SKILL\\.md(?=$|["'\\s;)|&])`);
+    if (skill || (readText && (skillPath.test(readText) || (inSkillsDir && relSkillPath.test(readText))))) {
+      names.add(name);
+    }
+  }
+  if (toolName === "Bash" && readText !== "") {
+    for (const name of loopReadSkillNames(readText)) names.add(name);
+  }
+  return names;
 }
 
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
@@ -156,10 +197,8 @@ const handlers = {
     const state = load();
     if (!state.poteto) return;
     const readText = readTargetText(input.tool_name, input.tool_input);
-    for (const name of Object.keys(PR_SKILLS)) {
-      const skill = input.tool_name === "Skill" && new RegExp(`(^|:)${name}$`).test(String(input.tool_input?.skill ?? ""));
-      const skillPath = new RegExp(`(?:^|[/\\\\"'\\s])skills/${name}/SKILL\\.md(?=$|["'\\s;)|&])`);
-      if (skill || (readText && skillPath.test(readText))) mark(`loaded-${name}`);
+    for (const name of matchedPrSkills(input.tool_name, input.tool_input, readText)) {
+      mark(`loaded-${name}`);
     }
     if (readText && AUTOPILOT_PLAYBOOK.test(readText)) mark("autopilot");
   },

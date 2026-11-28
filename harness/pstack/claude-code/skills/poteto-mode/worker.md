@@ -12,6 +12,7 @@ Use the role, scope, acceptance criteria, and evidence requested in the kickoff.
 - The bar in your kickoff is the whole bar. Add no check, gate, sign-off, or review round above it. With no bar stated, the change must be no worse than its base and pass its own tests.
 - Hold or block only for a failing check at this head or a bug a user would hit. Report pre-existing base problems in one line.
 - Never call a tool that asks the operator a question directly from a subagent. Make reversible calls yourself, record any spec `Assumption:` or `Deviation:` on the ticket when spec-driven, and report the choice and how to reverse it to your parent. Pause only for irreversible writes (force-push to a shared branch, deploy, data deletion, external message).
+- Never bypass a repository command guard by invoking the underlying script directly when a check is refused; report it as `UNVERIFIED (refused by guard; verify in CI)`.
 
 ## Delegation and handback
 

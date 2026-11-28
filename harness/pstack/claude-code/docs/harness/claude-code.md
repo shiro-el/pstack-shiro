@@ -51,7 +51,7 @@ Every `delegate_task` child starts with only `task` (no parent history and no `s
 - **Report every child clearly:** name the provider, model, and effort, and cite each child thread by its `link` verbatim.
 - **Debate rounds:** keep each debater in its own T3 child thread across rounds, or pass prior round files in the next turn's brief.
 - **Long briefs:** put a long brief in a file and pass its path. Keep the absolute path to [worker.md](../../skills/poteto-mode/worker.md) on line 1 of `task` and tell the child to read [SKILL.md](../../skills/poteto-mode/SKILL.md) (or the assigned `<pstack>/agents/<agent>.md`).
-- **Large coordinator runs:** for more than three parallel agents or a ticket DAG, start one coordinator (`coordinator` role in `~/.claude/rules/pstack-models.md`) that tracks progress in a state file (`STATE.md`).
+- **Large coordinator runs:** keep orchestration two-tier (`root → Domain Cell owners + cross-vendor verifiers`) rather than spawning middle lane-coordinator layers, and enforce a CONWIP cap (default 6–8 concurrent worktrees) tracked in `STATE.md`. Default independent review to a cross-vendor model from `~/.claude/rules/pstack-models.md`.
 
 ## setup-pstack
 
