@@ -191,7 +191,16 @@ test("Bash PR skill reads via cd .../skills, brace expansion, and for-loops sati
   });
   assert.equal(fire("PreToolUse", { session_id: "for-loop", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }), "");
 
-  // 4. Negative: `cd /tmp` or `echo` in a loop must still deny
+  // 4. Direct shell variable expansion without a loop (`P=.../skills; cat $P/<name>/SKILL.md`)
+  fire("UserPromptExpansion", { session_id: "var-expand", command_name: "pstack:poteto-mode" });
+  fire("PostToolUse", {
+    session_id: "var-expand",
+    tool_name: "Bash",
+    tool_input: { command: "P=/plugin/view/skills; cat $P/deslop/SKILL.md $P/no-comments/SKILL.md ${P}/technical-writing/SKILL.md; Q=/plugin/view; sed -n 1,80p $Q/skills/unslop/SKILL.md" },
+  });
+  assert.equal(fire("PreToolUse", { session_id: "var-expand", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }), "");
+
+  // 5. Negative: `cd /tmp`, `P=/tmp`, or `echo` in a loop must still deny
   fire("UserPromptExpansion", { session_id: "neg-loop", command_name: "pstack:poteto-mode" });
   fire("PostToolUse", {
     session_id: "neg-loop",
@@ -201,10 +210,15 @@ test("Bash PR skill reads via cd .../skills, brace expansion, and for-loops sati
   fire("PostToolUse", {
     session_id: "neg-loop",
     tool_name: "Bash",
+    tool_input: { command: 'P=/tmp; cat $P/deslop/SKILL.md $P/no-comments/SKILL.md $P/technical-writing/SKILL.md $P/unslop/SKILL.md' },
+  });
+  fire("PostToolUse", {
+    session_id: "neg-loop",
+    tool_name: "Bash",
     tool_input: { command: 'S=/plugin/view/skills; for f in deslop no-comments technical-writing unslop; do echo "$S/$f/SKILL.md"; done' },
   });
   assert.ok(
     fire("PreToolUse", { session_id: "neg-loop", tool_name: "mcp__t3-code__pull_request_create", tool_input: { title: "t", body: "b" } }).includes('"deny"'),
-    "non-skills cd and echo loop do not satisfy PR skill gate",
+    "non-skills cd, non-skills var, and echo loop do not satisfy PR skill gate",
   );
 });

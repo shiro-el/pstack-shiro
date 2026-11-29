@@ -84,6 +84,20 @@ function opensPrTool(name, toolInput) {
   return false;
 }
 
+function expandSimpleVars(text) {
+  const vars = new Map();
+  const assignRe = /(?:^|[;&|(\n])\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)=("([^"\\$]*)"|'([^']*)'|([^\s;&|()'"]+))/g;
+  for (const match of text.matchAll(assignRe)) {
+    const [, name, , dq, sq, bare] = match;
+    vars.set(name, dq ?? sq ?? bare ?? "");
+  }
+  if (vars.size === 0) return text;
+  return text.replace(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}|\$([A-Za-z_][A-Za-z0-9_]*)(?![A-Za-z0-9_])/g, (full, braced, bare) => {
+    const key = braced ?? bare;
+    return vars.has(key) ? vars.get(key) : full;
+  });
+}
+
 function expandBraces(text) {
   return text.replace(/([^\s"'();|&]*)\{([A-Za-z0-9_.,/-]+)\}([^\s"'();|&]*)/g, (full, pre, body, post) => {
     const parts = body.split(",").filter(Boolean);
@@ -111,7 +125,7 @@ function readTargetText(toolName, toolInput) {
   if (toolName === "Read") return String(toolInput?.file_path ?? "");
   if (toolName === "Bash") {
     const cmd = String(toolInput?.command ?? "");
-    return BASH_READER.test(cmd) ? expandBraces(cmd) : "";
+    return BASH_READER.test(cmd) ? expandBraces(expandSimpleVars(cmd)) : "";
   }
   return "";
 }
