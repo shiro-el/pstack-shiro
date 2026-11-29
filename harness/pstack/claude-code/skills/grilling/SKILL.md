@@ -7,6 +7,8 @@ description: Interview the user a round of questions at a time until every decis
 
 Interview the user relentlessly until you reach a shared understanding. Map this as a **design tree**: every decision branches into the decisions that hang off it.
 
+Before drilling into a proposed implementation, check whether the request already baked in a solution. If it did, open round 1 by separating the underlying outcome from the proposed implementation and naming the hidden assumptions. Put the root direction up as Q1 with structurally distinct options: the cleanest direct path, an upstream change that removes the condition creating the problem, and a non-obvious alternative grounded in the codebase. State the sharpest risk of each and recommend one. Run any fast local check that settles a factual premise before asking. Skip this when a spec, a ticket, or an explicit user constraint already settled the root direction.
+
 Work the tree in **rounds**. The **frontier** is every decision whose prerequisites are already settled: the questions you can ask _now_ without guessing at answers you haven't heard yet. Ask the whole frontier in one round: number each question and give your recommended answer. Then wait for the user's answers before the next round.
 
 Format a round like so:

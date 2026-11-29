@@ -34,6 +34,8 @@ Take the runners from the `architect runners` line in `~/.claude/rules/pstack-mo
 
 Require two structurally distinct designs before synthesis, per the **exhaust-the-design-space** principle skill. Prefer one owner per piece of state, one way to do each task, and the design that asks least of callers.
 
+When spawning two or more runners on an unsettled design, assign one runner the upstream or premise-breaking lens: challenge the proposed implementation, look for an upstream change that removes the condition creating the problem, or invert the control flow or data model. Keep the remaining runners on their strongest direct architecture so the cross-judge evaluates any unconventional candidate against a strong baseline. Do not assign that lens to reopen decisions already settled by a spec or ticket, per poteto-mode's **Spec-driven work**.
+
 Screen every candidate against [`references/design-red-flags.md`](references/design-red-flags.md) before synthesis. Assume the next contributor is an agent that sees only the files it opened, copies the nearest example, and takes the shortest path that compiles. Prefer the design where a change that looks right from one file is right for the whole repo.
 
 Compare viable candidates on interface depth. Prefer the design that hides more complexity behind a smaller, simpler public surface. A rich interface can keep call chains short by concentrating capability instead of scattering it across layers.
