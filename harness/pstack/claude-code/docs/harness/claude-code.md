@@ -28,7 +28,7 @@ Every `delegate_task` child starts with only `task` (no parent history and no `s
 | `environment: "local"` | `isolation: "shared"` (default). | Omit. |
 | `cloud_base_branch: <b>` | Tell the worker to fetch and branch from `<b>` inside its worktree (or use `t3_thread_launch` only when the user asked for a top-level thread). | Tell the worker to check out `<b>` first. |
 | `run_in_background: true` | `mode: "async"` (default). Never launch background Claude `Agent`. | Must be `run_in_background: false` in T3 Code. |
-| `resume` | Prefer a fresh `delegate_task` with consolidated scope per `poteto-mode`'s Fresh subagents rule. Every new review or re-check is a new `delegate_task`, never `t3_thread_send`. | Spawn a new agent and paste the earlier result into its brief. |
+| `resume` | Prefer a fresh `delegate_task` with consolidated scope per `poteto-mode`'s Fresh subagents rule. Every new review or re-check is a new `delegate_task`, never `t3_thread_send`. When reusing a warm Domain Cell worktree across PRs, keep context only for fix rounds of the active PR and pass `t3_thread_send({ freshContext: true })` with a concise (~20-line) handoff at every PR merge boundary so worktree lifetime stays decoupled from LLM context accumulation. | Spawn a new agent and paste the earlier result into its brief. |
 | `file_attachments` | List the absolute paths in `task`. | List the paths in the brief. |
 
 ## Models
@@ -51,7 +51,7 @@ Every `delegate_task` child starts with only `task` (no parent history and no `s
 - **Report every child clearly:** name the provider, model, and effort, and cite each child thread by its `link` verbatim.
 - **Debate rounds:** keep each debater in its own T3 child thread across rounds, or pass prior round files in the next turn's brief.
 - **Long briefs:** put a long brief in a file and pass its path. Keep the absolute path to [worker.md](../../skills/poteto-mode/worker.md) on line 1 of `task` and tell the child to read [SKILL.md](../../skills/poteto-mode/SKILL.md) (or the assigned `<pstack>/agents/<agent>.md`).
-- **Large coordinator runs:** keep orchestration two-tier (`root → Domain Cell owners + cross-vendor verifiers`) rather than spawning middle lane-coordinator layers, and enforce a CONWIP cap (default 6–8 concurrent worktrees) tracked in `STATE.md`. Default independent review to a cross-vendor model from `~/.claude/rules/pstack-models.md`.
+- **Large coordinator runs:** keep orchestration two-tier (`root → Domain Cell owners + cross-vendor verifiers`) rather than spawning middle lane-coordinator layers, and enforce a CONWIP cap (default 6–8 concurrent worktrees) tracked in `STATE.md`. Default independent review to a cross-vendor model from `~/.claude/rules/pstack-models.md`. Decouple worktree lifetime from LLM context lifetime by passing `t3_thread_send({ freshContext: true })` with a ~20-line handoff at PR merge boundaries instead of letting one cell accumulate context across multiple merged PRs.
 
 ## setup-pstack
 

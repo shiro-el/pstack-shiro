@@ -23,6 +23,8 @@ const OPENS_PR =
   /(?:^|[;&|(\n]|\$\()\s*(?:(?:env|command)\s+)*(?:\w+=\S*\s+)*(?:(?:\S+\/)?(?:gh|origin))\s+(?:(?:-R|--repo)(?:\s+\S+|=\S+)\s+)*pr\s+(?:create\b|edit\b[^;&|\n]*\s(?:--body(?:=|\b)|--body-file(?:=|\b)|--title(?:=|\b)|-[bFt]))/;
 const PR_MCP_CREATE = /(?:^|__)pull_request_create$/;
 const PR_MCP_UPDATE = /(?:^|__)pull_request_update$/;
+const THREAD_SEND_MCP = /(?:^|__)t3_thread_send$/;
+const MAX_CONSECUTIVE_NON_FRESH_SENDS = 3;
 const WEEK = 7 * 24 * 60 * 60 * 1000;
 const SLOTS = loadSessionStartSlots();
 const MAX_CONTEXT_PART = 9000;
@@ -152,6 +154,22 @@ const sessionId = String(input.session_id ?? "unknown").replace(/[^\w-]/g, "_");
 const sessionDir = join(STATE, sessionId);
 const legacyPath = join(STATE, `${sessionId}.json`);
 const cronFlag = (cron) => `cron-${createHash("sha256").update(cron).digest("hex").slice(0, 16)}`;
+const threadSendFile = (threadId) => join(sessionDir, `sends-${createHash("sha256").update(threadId).digest("hex").slice(0, 16)}`);
+
+function readThreadSendCount(threadId) {
+  try {
+    const value = Number.parseInt(readFileSync(threadSendFile(threadId), "utf8").trim(), 10);
+    return Number.isInteger(value) && value > 0 ? value : 0;
+  } catch {
+    return 0;
+  }
+}
+
+function writeThreadSendCount(threadId, count) {
+  mkdirSync(sessionDir, { recursive: true });
+  writeFileSync(threadSendFile(threadId), String(count));
+  pruneStale();
+}
 
 function pruneStale() {
   try {
@@ -215,6 +233,12 @@ const handlers = {
       mark(`loaded-${name}`);
     }
     if (readText && AUTOPILOT_PLAYBOOK.test(readText)) mark("autopilot");
+    if (state.autopilot && THREAD_SEND_MCP.test(String(input.tool_name ?? ""))) {
+      const tid = String(input.tool_input?.threadId ?? "");
+      if (tid) {
+        writeThreadSendCount(tid, input.tool_input?.freshContext === true ? 0 : readThreadSendCount(tid) + 1);
+      }
+    }
   },
   // Claude Code truncates any single hook's additionalContext past 10,000 characters.
   SessionStart() {
@@ -247,6 +271,18 @@ const handlers = {
       return;
     }
     if (!state.autopilot) return;
+    if (THREAD_SEND_MCP.test(toolName) && input.tool_input?.freshContext !== true) {
+      const tid = String(input.tool_input?.threadId ?? "");
+      const count = tid ? readThreadSendCount(tid) : 0;
+      if (tid && count >= MAX_CONSECUTIVE_NON_FRESH_SENDS) {
+        deny(
+          `This Autopilot coordinator has already sent ${count} consecutive non-freshContext turns to thread ${tid}. ` +
+            "Continuing to reuse the same LLM context across PR boundaries causes quadratic cache-read growth and compaction. " +
+            "Pass `freshContext: true` with a concise (~20-line) handoff (head SHA, remaining slices, active constraints) to keep the warm worktree while resetting LLM context (Autopilot-full step 2).",
+        );
+        return;
+      }
+    }
     if (input.tool_name === "AskUserQuestion") {
       deny(
         "This session runs a pstack Autopilot program under a full-autonomy grant. A product or scope call does not stop the run: " +

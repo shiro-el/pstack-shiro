@@ -222,3 +222,35 @@ test("Bash PR skill reads via cd .../skills, brace expansion, and for-loops sati
     "non-skills cd, non-skills var, and echo loop do not satisfy PR skill gate",
   );
 });
+
+test("denies 4th consecutive non-freshContext t3_thread_send to the same cell thread and resets after freshContext: true", () => {
+  const sid = "cell-fresh-ctx";
+  const tid = "thread-cell-8395";
+  fire("UserPromptExpansion", { session_id: sid, command_name: "pstack:poteto-mode" });
+  fire("PostToolUse", { session_id: sid, tool_name: "Read", tool_input: { file_path: "/plugin/skills/poteto-mode/playbooks/autopilot-full.md" } });
+
+  for (let i = 1; i <= 3; i += 1) {
+    assert.equal(
+      fire("PreToolUse", { session_id: sid, tool_name: "mcp__t3-code__t3_thread_send", tool_input: { threadId: tid, message: `turn ${i}` } }),
+      "",
+      `non-fresh send ${i} is allowed for in-PR fix rounds`,
+    );
+    fire("PostToolUse", { session_id: sid, tool_name: "mcp__t3-code__t3_thread_send", tool_input: { threadId: tid, message: `turn ${i}` } });
+  }
+
+  const denied = fire("PreToolUse", { session_id: sid, tool_name: "mcp__t3-code__t3_thread_send", tool_input: { threadId: tid, message: "turn 4" } });
+  assert.ok(denied.includes('"deny"') && denied.includes("freshContext: true"), "4th consecutive non-fresh send is denied with freshContext guidance");
+
+  // Passing freshContext: true is allowed and resets the consecutive counter.
+  assert.equal(
+    fire("PreToolUse", { session_id: sid, tool_name: "mcp__t3-code__t3_thread_send", tool_input: { threadId: tid, message: "next PR handoff", freshContext: true } }),
+    "",
+  );
+  fire("PostToolUse", { session_id: sid, tool_name: "mcp__t3-code__t3_thread_send", tool_input: { threadId: tid, message: "next PR handoff", freshContext: true } });
+
+  assert.equal(
+    fire("PreToolUse", { session_id: sid, tool_name: "mcp__t3-code__t3_thread_send", tool_input: { threadId: tid, message: "new PR fix 1" } }),
+    "",
+    "counter resets cleanly after freshContext: true",
+  );
+});
