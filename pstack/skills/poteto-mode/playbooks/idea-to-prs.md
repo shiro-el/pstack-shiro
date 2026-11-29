@@ -18,10 +18,16 @@ You run every stage's skill yourself by reading its SKILL.md at the linked path.
 
 1. The **grilling** skill ([`../../grilling/SKILL.md`](../../grilling/SKILL.md)) settles the intent until every decision is the operator's. State: every decision settled.
 2. A grilling question that only a run can answer, such as a state model, a layout, or a timing, goes to the Prototype playbook (`playbooks/prototype.md`). Its answer returns to the grilling.
-3. The **to-spec** skill ([`../../to-spec/SKILL.md`](../../to-spec/SKILL.md)) runs in the same chat, before context clears, so the spec holds the settled decisions and the test seams that poteto-mode's **Spec-driven work** binds owners to. Skip it only when the work will cut into one or two tickets, and say so in one line. State: a spec.
-4. The **to-tickets** skill ([`../../to-tickets/SKILL.md`](../../to-tickets/SKILL.md)) cuts the spec, or the grilling when the spec was skipped, in the same chat. State: a ticket queue with "Blocked by" edges.
-5. Run the Autopilot-stack playbook (`playbooks/autopilot-stack.md`) on the queue, or Autopilot-full (`playbooks/autopilot-full.md`) when the operator said to merge. State: a verified stack for the operator to land.
-6. The **reflect** skill ([`../../reflect/SKILL.md`](../../reflect/SKILL.md)) turns what went wrong into skill edits.
+3. **1-Page Design Contract & Vibe-Code Quarantine (mandatory before spec/tickets when implementing from a product spec or prototype):** In one concise round, get operator sign-off on four concrete artifacts before cutting code:
+   - **Core types & state transitions (`<= 60` lines):** actual target type shapes, allowed state-transition table, and key invariants/failure modes (never prose alone).
+   - **Negative Spec (Non-Goals & forbidden choices):** explicit off-limits tech or boundaries (e.g., no new runtime/framework, reuse existing repo error/DB primitives, strict privacy/DB ownership).
+   - **UI state matrix:** per-screen `empty / loading / active / error / terminal` states and action-enable rules.
+   - **Vibe-code quarantine:** if a planner/designer supplied a vibe-coded prototype, never copy or refactor its code into the repo; extract only screen flows, copy, and edge cases into the contract above, then implement cleanly in repository idioms.
+   - **Batch-Autonomy handoff:** once the operator approves this 1-Page Design Contract and authorizes execution (or steps away), run stages 4 → 5 → 6 (`to-spec → to-tickets → autopilot-stack` up to verified `integration → trunk` PR) continuously without stopping between intermediate stages; pause only for Always-pause or operator-named gates (such as trunk merge).
+4. The **to-spec** skill ([`../../to-spec/SKILL.md`](../../to-spec/SKILL.md)) runs in the same chat, before context clears, so the spec holds the settled decisions, the approved Design Contract, and the test seams that poteto-mode's **Spec-driven work** binds owners to. Skip it only when the work will cut into one or two tickets, and say so in one line. State: a spec.
+5. The **to-tickets** skill ([`../../to-tickets/SKILL.md`](../../to-tickets/SKILL.md)) cuts the spec, or the grilling + Design Contract when the spec was skipped, in the same chat. Sequence shared contracts, DB migrations, and generated artifacts as Wave 0 (`pre_land_targets`) before fanning out file-disjoint Wave 1 lanes. State: a ticket queue with "Blocked by" edges.
+6. Run the Autopilot-stack playbook (`playbooks/autopilot-stack.md`) on the queue, or Autopilot-full (`playbooks/autopilot-full.md`) when the operator said to merge. State: a verified stack for the operator to land.
+7. The **reflect** skill ([`../../reflect/SKILL.md`](../../reflect/SKILL.md)) turns what went wrong into skill edits.
 
 #### From scratch
 
