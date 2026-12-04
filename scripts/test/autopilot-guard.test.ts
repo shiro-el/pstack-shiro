@@ -6,6 +6,7 @@ import { afterEach, beforeEach, test } from "node:test";
 import assert from "node:assert/strict";
 
 const hook = join(import.meta.dirname, "..", "..", "pstack", "docs", "harness", "claude-code-hooks", "autopilot-guard.mjs");
+const runtime = process.env.AUTOPILOT_GUARD_RUNTIME || "node";
 let dir: string;
 let transcript: string;
 
@@ -18,7 +19,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 function fire(event: string, fields: Record<string, unknown> = {}) {
   const input = { session_id: "s1", transcript_path: transcript, hook_event_name: event, ...fields };
-  const run = spawnSync("node", [hook], { input: JSON.stringify(input), env: { ...process.env, CLAUDE_PLUGIN_DATA: dir }, encoding: "utf8" });
+  const run = spawnSync(runtime, [hook], { input: JSON.stringify(input), env: { ...process.env, CLAUDE_PLUGIN_DATA: dir }, encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   return run.stdout;
 }
@@ -137,7 +138,7 @@ test("four concurrent PostToolUse skill reads never lose state", async () => {
       skills.map(
         (name) =>
           new Promise<void>((resolve, reject) => {
-            const child = spawn("node", [hook], { env: { ...process.env, CLAUDE_PLUGIN_DATA: dir } });
+            const child = spawn(runtime, [hook], { env: { ...process.env, CLAUDE_PLUGIN_DATA: dir } });
             child.on("error", reject);
             child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`exit ${code}`))));
             child.stdin.end(
