@@ -24,5 +24,5 @@ Run the Autopilot-full playbook, but never merge into trunk.
 **Reply (5-Minute Evidence-First Resume Handoff):** structure the handback into four scannable blocks so an operator returning after a 30m–8h+ gap can decide in under five minutes:
 1. **Ready-to-merge final PRs:** base-to-trunk PR link, head SHA, passing `merge gate` + final audit verdict, and key verification receipts/screenshots.
 2. **Reversible `Assumption:` choices applied while away:** each choice with its one-line reversal instruction.
-3. **Isolated paused decisions (only if any):** numbered A/B options for items held out (e.g., 2nd review rejection or operator-owned call).
+3. **Isolated paused decisions (only if any):** numbered A/B options for items held out (e.g., non-converging review loop, R5 safety cap, or operator-owned irreversible call — with independent slices and next ready epics kept moving in parallel so the queue never stalls waiting on the operator).
 4. **Filed P2/P3 follow-up issues:** issue links for every non-blocking follow-up (never leave a follow-up only in chat or STATE.md).
