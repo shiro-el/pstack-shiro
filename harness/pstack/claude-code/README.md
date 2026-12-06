@@ -87,7 +87,7 @@ morning.
 | [autopilot-stack](./skills/poteto-mode/playbooks/autopilot-stack.md) | autopilot-full without the merge. build and verify prs for the operator to review and land, stacking a pr only on a pr it builds on. |
 | [session pickup](./skills/poteto-mode/playbooks/session-pickup.md) | resume or take over a prior agent's in-flight work. |
 | [pause safely](./skills/poteto-mode/playbooks/pause-safely.md) | suspend in-flight work cleanly so it can be resumed later. |
-| [idea to prs](./skills/poteto-mode/playbooks/idea-to-prs.md) | take an idea bigger than one pr, or issues with open decisions, to a queue autopilot runs: grilling or wayfinder, then tickets, then autopilot-stack, stopping after each stage. |
+| [idea to prs](./skills/poteto-mode/playbooks/idea-to-prs.md) | take an idea bigger than one pr, or issues with open decisions, from grilling and a 1-page design contract to verified prs via autopilot-stack. |
 | [multi-phase plan](./skills/poteto-mode/playbooks/multi-phase-plan.md) | work that spans phases or stacked PRs. |
 | [worktree cleanup](./skills/poteto-mode/playbooks/worktree-cleanup.md) | reclaim disk by pruning merged or abandoned worktrees and stale ios simulators, safety-gated. |
 | [opening a pr](./skills/poteto-mode/playbooks/opening-a-pr.md) | open a ready pr from small ordered commits with a conventional commits title and a briefing-style body. invoked at the end of every other playbook. |
@@ -140,12 +140,9 @@ to keep [`/poteto-mode`](./skills/poteto-mode/SKILL.md) on across turns, pick it
 | [`/ketchup-video`](./skills/ketchup-video/SKILL.md) | you want the `/ketchup` catch-up as a short subtitled video of slides, with the calls waiting on you as text under it. |
 | [`/blast-radius`](./skills/blast-radius/SKILL.md) | you have a small-looking change and want to know what else it could break, with the one fact it's safe because of proven by running code, not asserted. |
 | [`/grilling`](./skills/grilling/SKILL.md) | you have a plan or idea and want to be interviewed a round of questions at a time, each with a recommended answer, until every decision is settled. |
-| [`/wayfinder`](./skills/wayfinder/SKILL.md) | you're starting from scratch, or the effort is too big and foggy for one chat. charts the destination and a map of decision tickets, resolved one per session, until the way is clear. runs only when you type `/wayfinder`. |
-| [`/to-spec`](./skills/to-spec/SKILL.md) | a conversation or a cleared `/wayfinder` map has settled what to build and you want it as one spec. runs only when you type `/to-spec`. |
 | [`/domain-modeling`](./skills/domain-modeling/SKILL.md) | the words are the problem: you want fuzzy terms pinned down in `GLOSSARY.md` and hard-to-reverse decisions recorded. |
 | [`/research`](./skills/research/SKILL.md) | you want a question answered from primary sources outside the repo, by a background agent, into a cited Markdown file. |
 | [`/grill-with-docs`](./skills/grill-with-docs/SKILL.md) | you want `/grilling` with `/domain-modeling` running alongside, so terms land in the glossary and hard decisions get recorded as the interview settles them. runs only when you type `/grill-with-docs`. |
-| [`/to-tickets`](./skills/to-tickets/SKILL.md) | settled work spans several PRs and you want it cut into tracer-bullet tickets with blocking edges, as GitHub issues or `.scratch/` files that Autopilot can run. runs only when you type `/to-tickets`. |
 | [`/wizard`](./skills/wizard/SKILL.md) | a procedure has steps only a human can do, such as dashboards, credentials, CI secrets, or a one-off cutover, and you want an interactive bash script that walks through them and saves each value where it belongs. |
 | [`/architect`](./skills/architect/SKILL.md) | you're about to write code that crosses a function boundary and want the caller's usage, types, and module shape settled first. |
 | [`/arena`](./skills/arena/SKILL.md) | you want N parallel attempts at the same thing, then to grab the best parts of each. |
