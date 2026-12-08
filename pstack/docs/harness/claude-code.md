@@ -33,7 +33,7 @@ Every `delegate_task` child starts with only `task` (no parent history and no `s
 
 ## Models
 
-`~/.claude/rules/pstack-models.md` is the single model table shared by Claude Code, Codex (`global-guidance.py`), and Antigravity (rules symlink). Its role lines take precedence over `poteto-mode`'s "Match the model to the job" table (use `## Tier defaults` in `pstack-models.md` when stepping up/down). Always verify exact IDs and options against `orchestrator_capabilities`.
+`~/.claude/rules/pstack-models.md` is the single model and workflow-gating table shared by Claude Code, Codex (`global-guidance.py`), and Antigravity (rules symlink). Together with the target repository's `AGENTS.md`, it takes precedence over `poteto-mode` defaults for role models, branch flow (`main` + `staged/after-deploy` vs staging branches), 3-tier risk-gated review (`F0`/`F1`/`F2`), and CONWIP caps (use `## Tier defaults` in `pstack-models.md` when stepping up/down). Always verify exact IDs and options against `orchestrator_capabilities`.
 
 | Upstream / `pstack-models.md` entry | T3 Code `delegate_task` `target` | Claude `Agent` (synchronous fallback) |
 | --- | --- | --- |
@@ -51,7 +51,7 @@ Every `delegate_task` child starts with only `task` (no parent history and no `s
 - **Report every child clearly:** name the provider, model, and effort, and cite each child thread by its `link` verbatim.
 - **Debate rounds:** keep each debater in its own T3 child thread across rounds, or pass prior round files in the next turn's brief.
 - **Long briefs:** put a long brief in a file and pass its path. Keep the absolute path to [worker.md](../../skills/poteto-mode/worker.md) on line 1 of `task` and tell the child to read [SKILL.md](../../skills/poteto-mode/SKILL.md) (or the assigned `<pstack>/agents/<agent>.md`).
-- **Large coordinator runs:** keep orchestration two-tier (`root → Domain Cell owners + cross-vendor verifiers`) rather than spawning middle lane-coordinator layers, and enforce a CONWIP cap (default 6–8 concurrent worktrees) tracked in `STATE.md`. Default independent review to a cross-vendor model from `~/.claude/rules/pstack-models.md`. Decouple worktree lifetime from LLM context lifetime by passing `t3_thread_send({ freshContext: true })` with a ~20-line handoff at PR merge boundaries instead of letting one cell accumulate context across multiple merged PRs.
+- **Large coordinator runs:** keep orchestration strictly two-tier (`root → Domain Cell owners + cross-vendor verifiers`, `depth <= 1`) rather than spawning middle lane-coordinator layers, and enforce the CONWIP and per-vendor caps in `~/.claude/rules/pstack-models.md` (`<= 4–6` concurrent writers per shared generated-file or schema hub) tracked in `STATE.md`. Default independent review to the 3-tier risk table (`F0`/`F1`/`F2`) in `~/.claude/rules/pstack-models.md`. Decouple worktree lifetime from LLM context lifetime by passing `t3_thread_send({ freshContext: true })` with a ~20-line handoff at PR merge boundaries instead of letting one cell accumulate context across multiple merged PRs.
 
 ## setup-pstack
 
