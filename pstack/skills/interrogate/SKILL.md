@@ -16,11 +16,11 @@ The scope is what the user names. Otherwise it is the branch diff from its merge
 
 Run Phase A steps 3 and 4 and Phase B of the **arena** skill, with four changes. Read the `interrogate reviewers` line in place of `arena runners`. Copy the scope's uncommitted changes into each worktree. Spawn each adversary via `delegate_task` with `role: "review"` (do not override to `poteto-agent`). In place of the arena task and rationale, give each adversary the scope, the intent, and this brief:
 
-> Break this change. Prove each finding with a run against the real code, such as a failing test, a repro script, or command output that shows the wrong behavior. For a design or plan, run a prototype or probe the current tree. Keep repros in your own worktree. Report each finding with a title, the exact command, the output it printed, and the output the intent requires. Leave out anything you did not run. That covers style, naming, structure, and risks that need a future change to matter. No findings is a valid result.
+> Break this change. Prove each finding with a run against the real code, such as a failing test, a repro script, or command output that shows the wrong behavior. For a design or plan, run a prototype or probe the current tree. Keep repros in your own worktree. Report each finding with a title, the exact command, the output it printed, and the output the intent requires. Leave out anything you did not run, behavior already identical on the base branch, >=2-fault or unshared-mock synthetic scenarios (such as sharing a mocked storage instance across writers when production isolates per-tab state), style, naming, structure, and risks that need a future change to matter. On internal checkers, linters, or hooks, test only current-tree false positives/crashes and missed real target mistakes — skip deliberate developer-sabotage bypasses (import aliasing, 40-zero nonexistent git SHAs, nonexistent future directories, dangling external symlinks). If the diff adds a wrapper, fallback, allowlist entry, or `Deviation:` only to satisfy a redundant check, guard, or stale contract, list that constraint under `obstacle_question` instead of filing a finding. No findings is a valid result.
 
 ## Verify
 
-Verify each finding per arena Phase F by rerunning its command. Keep a finding when the output shows the failure and the failure breaks the intent. Drop the rest. Merge findings that share a root cause.
+Verify each finding per arena Phase F by rerunning its command. Keep a finding only when the output shows the failure, the failure breaks the intent, and it is not base-identical, >=2-fault/unshared-mock synthetic, or a developer-sabotage checker bypass. Drop the rest. Merge findings that share a root cause. Collect any `obstacle_question` entries separately for the user.
 
 Skip arena Phases C, D, and E. Adversaries find different failures, so the verdict keeps every verified finding, not one adversary's list.
 
@@ -28,4 +28,5 @@ Skip arena Phases C, D, and E. Adversaries find different failures, so the verdi
 
 - **Intent**: the restatement.
 - **Findings**: for each verified finding, the command, its output, how it breaks the intent, and the adversaries that found it. Say "no verified findings" when none survive.
+- **Obstacle questions**: any redundant check, guard, or stale contract flagged as forcing a workaround (omit when none).
 - **Dropped**: for each adversary, the count of dropped findings and why.
