@@ -124,3 +124,91 @@ test("rejects a dependency without its class", () => {
 	const unknown = runText(withDepends("PR 0 (code), PR 2 (soft)."), 1);
 	expect(unknown.stderr).toContain('dependency "PR 2 (soft)" lacks its class');
 });
+
+const makePrSection = (title: string, dependsOn: string, buildCount = 1) => `## ${title}
+**Depends on.** ${dependsOn}
+**Files.**
+- [ ] Touch file.
+**Build.**
+${Array.from({ length: buildCount }, (_, i) => `- [ ] Build step ${i + 1}.`).join("\n")}
+**You see.**
+- [ ] Visible result.
+**Verify, unit.** ${rule}
+- [ ] Unit test passes.
+**Verify, live.** ${rule} Ten lanes on \`example-model\` at the PR head
+${Array.from({ length: 10 }, (_, i) => `- [ ] Lane ${i + 1}. Save \`lane-${i + 1}.png\`. Pass when evidence exists.`).join("\n")}
+**Verify, perf.** ${rule}
+- [ ] Metric. Recorded.
+- [ ] Probe. Recorded.
+- [ ] Baseline. Recorded.
+- [ ] Rule. Recorded.
+**Review gate.** None.
+**Merge.**
+- [ ] Merge when approved.
+`;
+
+const makeMultiPlan = (sections: string[]) => `# Demo
+
+## How to read this
+One box is one unit of work and names the evidence. Check a box only when its evidence exists. See playbooks/.
+${rule}
+
+## Program checklist
+### Arm the program
+### Spawn owners
+### PR mechanics
+### Verdict and merge
+### Boot recipe
+\`git show origin/main:\` background waiter status message
+
+${sections.join("\n")}
+## Close the program
+Close.
+
+## Appendix Prototype evidence
+Recorded.
+`;
+
+test("computes code-only critical path, slack, and ignores file/order edges for span", () => {
+	const plan = makeMultiPlan([
+		makePrSection("Land contract (PR-1)", "None.", 3),
+		makePrSection("Build consumer A (PR-2)", "PR-1 (code).", 3),
+		makePrSection("Build consumer B (PR-3)", "PR-2 (code).", 3),
+		makePrSection("Independent cleanup (PR-4)", "PR-1 (file), PR-2 (order).", 3),
+	]);
+	const result = runText(plan, 0);
+	expect(result.stdout).toContain("dag: prs=4  span=3  parallelism=1.33  critical_path=[PR-1 -> PR-2 -> PR-3]");
+	expect(result.stdout).toContain("Land contract (PR-1)  boxes=21  slack=0");
+	expect(result.stdout).toContain("Independent cleanup (PR-4)  boxes=21  slack=2");
+});
+
+test("warns on fan-in barriers, narrow ramp-up/tail, and tiny serial hops", () => {
+	const plan = makeMultiPlan([
+		makePrSection("Seed contract (PR-1)", "None.", 3),
+		makePrSection("Slice A (PR-2)", "PR-1 (code).", 3),
+		makePrSection("Slice B (PR-3)", "PR-1 (code).", 3),
+		makePrSection("Slice C (PR-4)", "PR-1 (code).", 3),
+		makePrSection("Slice D (PR-5)", "PR-1 (code).", 3),
+		makePrSection("Global backstop (PR-6)", "PR-2 (code), PR-3 (code), PR-4 (code) and PR-5 (code).", 1),
+		makePrSection("Tiny follow-on (PR-7)", "PR-6 (code).", 1),
+	]);
+	const result = runText(plan, 0);
+	expect(result.stdout).toContain("dag: prs=7  span=4  parallelism=1.75");
+	expect(result.stdout).toContain("dag warning: PR-6 has 4 (code) parents (fan-in barrier)");
+	expect(result.stdout).toContain("dag warning: tiny serial hop PR-6 -> PR-7");
+	expect(result.stdout).toContain("dag warning: ramp-up width is 1/7 at depth 0");
+	expect(result.stdout).toContain("dag warning: tail width is 1/7 at depth 3");
+});
+
+test("rejects cycles and self-dependencies in code edges", () => {
+	const cycle = makeMultiPlan([
+		makePrSection("First (PR-1)", "PR-2 (code)."),
+		makePrSection("Second (PR-2)", "PR-1 (code)."),
+	]);
+	const cycleResult = runText(cycle, 1);
+	expect(cycleResult.stderr).toContain("cycle in (code) dependencies");
+
+	const selfLoop = makeMultiPlan([makePrSection("Loop (PR-1)", "PR-1 (code).")]);
+	const selfResult = runText(selfLoop, 1);
+	expect(selfResult.stderr).toContain('self-dependency "PR-1 (code)"');
+});

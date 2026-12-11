@@ -27,7 +27,7 @@ const HOW_TO_READ_MARKERS = [
 ];
 const PERF_ITEMS = ["Metric.", "Probe.", "Baseline.", "Rule."];
 const BOX = /^\s*- \[[ x]\] (.*)$/;
-const DEPENDENCY = /^\S.*? \((code|file|order)\)$/;
+const DEPENDENCY = /^(\S.*?)\s+\((code|file|order)\)$/;
 
 const file = process.argv[2];
 if (!file) {
@@ -126,8 +126,28 @@ const closeIndex = sections.indexOf(close);
 const prSections = programIndex === -1 || closeIndex === -1 ? [] : sections.slice(programIndex + 1, closeIndex);
 if (prSections.length === 0) fail(1, "no PR sections between Program checklist and Close the program");
 
-const report = [];
-for (const pr of prSections) {
+const extractPrId = (title) => {
+	const match = title.match(/\(([^()]+)\)\s*$/);
+	return match ? match[1].trim() : title.trim();
+};
+
+const nodes = prSections.map((pr, index) => ({
+	index,
+	id: extractPrId(pr.title),
+	title: pr.title,
+	n: pr.n,
+	codeParents: [],
+	buildBoxes: 0,
+	reportLine: "",
+}));
+const idByAlias = new Map();
+for (const node of nodes) {
+	idByAlias.set(node.id, node.index);
+	idByAlias.set(node.title.trim(), node.index);
+}
+
+for (const [index, pr] of prSections.entries()) {
+	const node = nodes[index];
 	const heads = [];
 	for (const l of pr.body) {
 		if (l.code) continue;
@@ -142,12 +162,26 @@ for (const pr of prSections) {
 	const block = (name) => heads.find((h) => h.name === name);
 	const counts = {};
 	for (const h of heads) counts[h.name] = boxes(h.lines).length;
+	node.buildBoxes = counts["Build."] ?? 0;
 
 	const depends = block("Depends on.");
 	if (depends && depends.rest === "") fail(depends.n, `${pr.title}: Depends on names nothing`);
 	if (depends && depends.rest !== "" && !depends.rest.startsWith("None.")) {
 		for (const parent of depends.rest.replace(/\.$/, "").split(/, | and /)) {
-			if (!DEPENDENCY.test(parent)) fail(depends.n, `${pr.title}: dependency "${parent}" lacks its class, (code), (file), or (order)`);
+			const match = parent.match(DEPENDENCY);
+			if (!match) {
+				fail(depends.n, `${pr.title}: dependency "${parent}" lacks its class, (code), (file), or (order)`);
+				continue;
+			}
+			const [, target, kind] = match;
+			if (kind === "code") {
+				const parentIndex = idByAlias.get(target.trim());
+				if (parentIndex === index) {
+					fail(depends.n, `${pr.title}: self-dependency "${parent}"`);
+				} else if (parentIndex !== undefined && !node.codeParents.includes(parentIndex)) {
+					node.codeParents.push(parentIndex);
+				}
+			}
 		}
 	}
 	for (const name of ["Files.", "Build.", "You see.", "Verify, unit.", "Merge."]) {
@@ -194,7 +228,82 @@ for (const pr of prSections) {
 
 	const total = boxes(pr.body).length;
 	const cells = SUB_BLOCKS.filter((s) => s !== "Depends on.").map((s) => `${s.replace(/[ ,.]+/g, "-").replace(/-$/, "").toLowerCase()}=${counts[s] ?? 0}`);
-	report.push(`${pr.title}  boxes=${total}  ${cells.join(" ")}`);
+	node.reportLine = `${pr.title}  boxes=${total}  __SLACK__  ${cells.join(" ")}`;
+}
+
+const dagLines = [];
+const dagWarnings = [];
+if (nodes.length > 0) {
+	const children = nodes.map(() => []);
+	const inDegree = nodes.map((node) => node.codeParents.length);
+	for (const node of nodes) {
+		for (const p of node.codeParents) children[p].push(node.index);
+	}
+	const queue = [];
+	for (let i = 0; i < nodes.length; i++) {
+		if (inDegree[i] === 0) queue.push(i);
+	}
+	const topo = [];
+	for (let q = 0; q < queue.length; q++) {
+		const u = queue[q];
+		topo.push(u);
+		for (const v of children[u]) {
+			inDegree[v] -= 1;
+			if (inDegree[v] === 0) queue.push(v);
+		}
+	}
+	if (topo.length < nodes.length) {
+		for (let i = 0; i < nodes.length; i++) {
+			if (inDegree[i] > 0) fail(nodes[i].n, `${nodes[i].title}: cycle in (code) dependencies`);
+		}
+		for (const node of nodes) node.reportLine = node.reportLine.replace("__SLACK__", "slack=?");
+	} else {
+		const es = new Array(nodes.length).fill(0);
+		for (const u of topo) {
+			for (const v of children[u]) es[v] = Math.max(es[v], es[u] + 1);
+		}
+		const span = Math.max(...es) + 1;
+		const bl = new Array(nodes.length).fill(1);
+		for (let i = topo.length - 1; i >= 0; i--) {
+			const u = topo[i];
+			for (const v of children[u]) bl[u] = Math.max(bl[u], bl[v] + 1);
+		}
+		const slack = nodes.map((_, i) => span - (es[i] + bl[i]));
+		for (let i = 0; i < nodes.length; i++) {
+			nodes[i].reportLine = nodes[i].reportLine.replace("__SLACK__", `slack=${slack[i]}`);
+		}
+		const criticalPath = [];
+		let cur = nodes.findIndex((_, i) => es[i] === 0 && slack[i] === 0);
+		while (cur !== -1) {
+			criticalPath.push(nodes[cur].id);
+			const next = children[cur].find((v) => es[v] === es[cur] + 1 && bl[v] === bl[cur] - 1);
+			cur = next ?? -1;
+		}
+		const avgParallelism = (nodes.length / span).toFixed(2);
+		dagLines.push(`dag: prs=${nodes.length}  span=${span}  parallelism=${avgParallelism}  critical_path=[${criticalPath.join(" -> ")}]`);
+
+		for (const node of nodes) {
+			if (node.codeParents.length >= 4) {
+				dagWarnings.push(`dag warning: ${node.id} has ${node.codeParents.length} (code) parents (fan-in barrier); consider ratchet-first baseline or per-domain gates`);
+			}
+			for (const v of children[node.index]) {
+				const child = nodes[v];
+				if (children[node.index].length === 1 && child.codeParents.length === 1 && node.buildBoxes <= 2 && child.buildBoxes <= 2) {
+					dagWarnings.push(`dag warning: tiny serial hop ${node.id} -> ${child.id}; consider coalescing into one Domain Cell PR`);
+				}
+			}
+		}
+		if (nodes.length >= 6 && span >= 3) {
+			const startWidth = es.filter((d) => d === 0).length;
+			const tailWidth = es.filter((d) => d === span - 1).length;
+			if (startWidth <= 2) {
+				dagWarnings.push(`dag warning: ramp-up width is ${startWidth}/${nodes.length} at depth 0; extract a contract-stub PR or promote independent roots`);
+			}
+			if (tailWidth <= 2) {
+				dagWarnings.push(`dag warning: tail width is ${tailWidth}/${nodes.length} at depth ${span - 1}; schedule slack=0 first, hold slack>0 PRs for gap-filling, or overlap next epic at tail`);
+			}
+		}
+	}
 }
 
 if (closeIndex !== -1) {
@@ -205,7 +314,9 @@ if (closeIndex !== -1) {
 	if (!tail.some((s) => s.title.includes("Prototype evidence"))) fail(close.n, 'no "## Appendix ... Prototype evidence" section');
 }
 
-for (const line of report) console.log(line);
+for (const node of nodes) console.log(node.reportLine);
+for (const line of dagLines) console.log(line);
+for (const line of dagWarnings) console.log(line);
 console.log(`${prSections.length} PR sections, ${problems.length} problems`);
 for (const p of problems) console.error(p);
 process.exit(problems.length ? 1 : 0);
