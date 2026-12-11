@@ -15,6 +15,14 @@ Check the diff against main and remove AI-generated slop introduced in the branc
 - Deeply nested code that should be simplified with early returns
 - Other patterns inconsistent with the file and surrounding codebase
 
+### UI
+
+When the diff touches UI code, remove these patterns:
+
+- **Context leakage in copy and headers.** Cut UI text that exposes internal architecture, build tools, database field names, server queue states, or prompt instructions. Keep only copy about the user's task.
+- **Pulsing badges and fake telemetry.** Remove decorative status pills such as `ACTIVE`, `VERIFIED`, `LIVE`, `SYNCED`, or `SYSTEM READY` on normal or perpetual states. Keep badges only for exceptional state changes such as `DISCONNECTED`, `ERROR`, or `SYNCING`, and animate a badge only for an in-flight background process.
+- **Fingernail cards and card inception.** Remove curved notches or colored pill tabs sticking out of card tops. Flatten nested bordered cards inside uniform grids, and separate content with spacing, dividers, or typographic hierarchy instead.
+
 ## Guardrails
 
 - Keep behavior unchanged unless fixing a clear bug.
